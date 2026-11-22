@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate a crisp 2-bit (4-level) Omnitrix bitmap C header with green base."""
+"""Generate a crisp 2-bit (4-level) Omnitrix bitmap C header with black outer base."""
 
 import argparse
 import math
@@ -7,8 +7,8 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 # 2-bit index mapping (0..3):
-#   0 (0b00): Black       -> Straight boundary lines on hourglass
-#   1 (0b01): Green       -> Base background & hourglass emblem
+#   0 (0b00): Black       -> Outer background & straight boundary lines on hourglass
+#   1 (0b01): Green       -> Hourglass emblem
 #   2 (0b10): Light Grey  -> Optional trim ring
 #   3 (0b11): Grey        -> Classic Omnitrix dial / watch face
 IDX_BLACK = 0
@@ -36,8 +36,14 @@ def print_console_shape(indices: list[int], width: int, height: int, max_cols: i
     print("----------------------------------------------------------------------\n")
 
 
-def render_omnitrix_indices(width: int, height: int, boundary_px: int = 7) -> tuple[list[int], dict[str, tuple[float, float]]]:
-    """Render a 2-bit (0..3) Omnitrix symbol and return (indices, line_coords_in_output_px)."""
+def render_omnitrix_indices(
+    width: int,
+    height: int,
+    boundary_px: int = 7,
+    line_multiplier: float = 2.0,
+    gap_px: float = 8.0,
+) -> tuple[list[int], dict[str, tuple[float, float]], int]:
+    """Render a 2-bit (0..3) Omnitrix symbol and return (indices, line_coords_in_output_px, effective_px)."""
     scale = 4
     w_hi = width * scale
     h_hi = height * scale
@@ -46,15 +52,17 @@ def render_omnitrix_indices(width: int, height: int, boundary_px: int = 7) -> tu
     r_max = min(cx, cy)
 
     target_px = max(1, boundary_px)
-    border_w = max(4, int(round(target_px * scale)))
+    effective_px = max(1, int(round(target_px * line_multiplier)))
+    border_w = max(4, int(round(effective_px * scale)))
+    half_gap_hi = max(0.0, (gap_px * scale) / 2.0)
 
-    # 1. Start with full green base (IDX_GREEN)
-    img_hi = Image.new("L", (w_hi, h_hi), IDX_GREEN)
+    # 1. Start with full black outer base (IDX_BLACK)
+    img_hi = Image.new("L", (w_hi, h_hi), IDX_BLACK)
     draw = ImageDraw.Draw(img_hi)
 
     # 2. Grey dial surround
-    r_outer_grey = r_max * 0.93
-    r_core_grey = r_max * 0.85
+    r_outer_grey = r_max * 0.95
+    r_core_grey = r_max * 0.87
 
     draw.ellipse(
         [cx - r_outer_grey, cy - r_outer_grey, cx + r_outer_grey, cy + r_outer_grey],
@@ -65,13 +73,10 @@ def render_omnitrix_indices(width: int, height: int, boundary_px: int = 7) -> tu
         fill=IDX_GREY,
     )
 
-    # 3. Build curved hourglass halves using circular arcs on the outer sides
+    # 3. Build curved hourglass halves with a horizontal gap between left and right tips
     r_arc = r_max * 0.95
     arc_span = math.radians(52)
     steps = 500
-
-    waist_x = r_max * 0.1
-    waist_y = r_max * 0.0
 
     left_poly = []
     for i in range(steps + 1):
@@ -79,8 +84,7 @@ def render_omnitrix_indices(width: int, height: int, boundary_px: int = 7) -> tu
         px = cx + r_arc * math.cos(ang)
         py = cy + r_arc * math.sin(ang)
         left_poly.append((px, py))
-    left_poly.append((cx - waist_x, cy + waist_y))
-    left_poly.append((cx - waist_x, cy - waist_y))
+    left_poly.append((cx - half_gap_hi, cy))
 
     right_poly = []
     for i in range(steps + 1):
@@ -88,32 +92,31 @@ def render_omnitrix_indices(width: int, height: int, boundary_px: int = 7) -> tu
         px = cx + r_arc * math.cos(ang)
         py = cy + r_arc * math.sin(ang)
         right_poly.append((px, py))
-    right_poly.append((cx + waist_x, cy + waist_y))
-    right_poly.append((cx + waist_x, cy - waist_y))
+    right_poly.append((cx + half_gap_hi, cy))
 
     # Draw green hourglass halves first
     draw.polygon(left_poly, fill=IDX_GREEN)
     draw.polygon(right_poly, fill=IDX_GREEN)
 
-    # Draw black boundary ONLY along the straight edges (skipping 0..steps-1 which is the outer arc)
+    # Draw thick black boundary ONLY along the straight edges (skipping 0..steps-1 outer arc)
     for poly in (left_poly, right_poly):
         for i in range(steps, len(poly)):
             draw.line([poly[i], poly[(i + 1) % len(poly)]], fill=IDX_BLACK, width=border_w)
 
-    # Convert the 4 key straight-line boundary endpoints back into output pixel space
+    # Convert the 4 key straight-line boundary endpoints + waist points into output pixel space
     coords_px = {
         "top_left": (left_poly[0][0] / scale, left_poly[0][1] / scale),
         "bottom_left": (left_poly[steps][0] / scale, left_poly[steps][1] / scale),
         "top_right": (right_poly[0][0] / scale, right_poly[0][1] / scale),
         "bottom_right": (right_poly[steps][0] / scale, right_poly[steps][1] / scale),
-        "waist_left": ((cx - waist_x) / scale, cy / scale),
-        "waist_right": ((cx + waist_x) / scale, cy / scale),
+        "waist_left": ((cx - half_gap_hi) / scale, cy / scale),
+        "waist_right": ((cx + half_gap_hi) / scale, cy / scale),
         "center": (cx / scale, cy / scale),
     }
 
     resample_nearest = getattr(getattr(Image, "Resampling", Image), "NEAREST")
     img_out = img_hi.resize((width, height), resample_nearest)
-    return list(img_out.getdata()), coords_px
+    return list(img_out.getdata()), coords_px, effective_px
 
 
 def pack_indices_2bit(indices: list[int], width: int, height: int, lsb_first: bool = False) -> bytes:
@@ -226,7 +229,7 @@ def write_header(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Generate a 2-bit (4-level) Omnitrix bitmap C header from a green base."
+        description="Generate a 2-bit (4-level) Omnitrix bitmap C header from a black outer base."
     )
     parser.add_argument(
         "-o", "--output",
@@ -250,7 +253,13 @@ def main() -> None:
         "--boundary-px",
         type=int,
         default=7,
-        help="Straight boundary thickness in output pixels (default: 7)",
+        help="Base straight boundary thickness in output pixels before multiplier (default: 7)",
+    )
+    parser.add_argument(
+        "--gap-px",
+        type=float,
+        default=8.0,
+        help="Horizontal gap in output pixels between left and right hourglass tips (default: 8.0)",
     )
     parser.add_argument(
         "--lsb",
@@ -262,7 +271,13 @@ def main() -> None:
     w_str, h_str = args.size.lower().split("x", 1)
     width, height = int(w_str), int(h_str)
 
-    indices, coords_px = render_omnitrix_indices(width, height, boundary_px=args.boundary_px)
+    indices, coords_px, effective_px = render_omnitrix_indices(
+        width,
+        height,
+        boundary_px=args.boundary_px,
+        line_multiplier=1.5,
+        gap_px=args.gap_px,
+    )
     print_console_shape(indices, width, height)
     packed = pack_indices_2bit(indices, width, height, lsb_first=args.lsb)
     write_header(
@@ -273,9 +288,9 @@ def main() -> None:
         height,
         lsb_first=args.lsb,
         coords_px=coords_px,
-        boundary_px=args.boundary_px,
+        boundary_px=effective_px,
     )
-    print(f"Wrote {args.output} ({width}x{height}, {len(packed)} bytes)")
+    print(f"Wrote {args.output} ({width}x{height}, {len(packed)} bytes, boundary={effective_px}px, gap={args.gap_px}px)")
 
 
 if __name__ == "__main__":

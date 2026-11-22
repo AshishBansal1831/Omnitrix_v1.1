@@ -20,7 +20,7 @@
 
 #endif
 
-#define DMA_BUF_PIXELS   (240 * 8)          // 8 rows — tunable
+#define DMA_BUF_PIXELS   (240 * 12)          // 8 rows — tunable
 #define DMA_BUF_BYTES    (DMA_BUF_PIXELS * 2)
 
 

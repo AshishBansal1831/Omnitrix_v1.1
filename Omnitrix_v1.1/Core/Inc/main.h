@@ -62,26 +62,23 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
-#define LEFT_ROT_BUTTON_Pin GPIO_PIN_1
-#define LEFT_ROT_BUTTON_GPIO_Port GPIOA
-#define LEFT_ROT_BUTTON_EXTI_IRQn EXTI1_IRQn
 #define LCD_CHIP_SELECT_Pin GPIO_PIN_4
 #define LCD_CHIP_SELECT_GPIO_Port GPIOA
 #define DataCmd_Pin GPIO_PIN_4
 #define DataCmd_GPIO_Port GPIOC
 #define LCD_RESET_Pin GPIO_PIN_5
 #define LCD_RESET_GPIO_Port GPIOC
+#define LEFT_ROT_BUTTON_Pin GPIO_PIN_1
+#define LEFT_ROT_BUTTON_GPIO_Port GPIOB
+#define LEFT_ROT_BUTTON_EXTI_IRQn EXTI1_IRQn
+#define ACTIVITY_BUTTON_Pin GPIO_PIN_9
+#define ACTIVITY_BUTTON_GPIO_Port GPIOE
+#define ACTIVITY_BUTTON_EXTI_IRQn EXTI9_5_IRQn
 #define RIGHT_ROT_BUTTON_Pin GPIO_PIN_13
 #define RIGHT_ROT_BUTTON_GPIO_Port GPIOE
 #define RIGHT_ROT_BUTTON_EXTI_IRQn EXTI15_10_IRQn
 #define ESP_READY_Pin GPIO_PIN_15
 #define ESP_READY_GPIO_Port GPIOE
-#define ESP_CS_Pin GPIO_PIN_9
-#define ESP_CS_GPIO_Port GPIOD
-#define ESP_CS_EXTI_IRQn EXTI9_5_IRQn
-#define ACTIVITY_BUTTON_Pin GPIO_PIN_8
-#define ACTIVITY_BUTTON_GPIO_Port GPIOB
-#define ACTIVITY_BUTTON_EXTI_IRQn EXTI9_5_IRQn
 
 /* USER CODE BEGIN Private defines */
 enum SpecialChar_t : uint8_t

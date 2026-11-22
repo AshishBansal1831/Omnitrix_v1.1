@@ -99,6 +99,7 @@ uint16_t palette_rgb565[4] = {
  *   2: Light Grey
  *   3: Green
  */
+/* Active / classic Omnitrix: black borders, green hourglass & base, grey dial */
 const uint16_t omnitrix_classic_palette[4] = {
 	swap_u16(0x0000U), /* 0: Black      */
 	swap_u16(0x7BEFU), /* 1: Grey       */
@@ -106,8 +107,24 @@ const uint16_t omnitrix_classic_palette[4] = {
 	swap_u16(0x07E0U), /* 3: Green      */
 };
 
+/* Discharged state: Red at [3], Dark Grey at [1] */
+const uint16_t omnitrix_classic_palette_discharged[4] = {
+	swap_u16(0x0000U), /* 0: Black      */
+	swap_u16(0x7BEFU), /* 1: Grey  */
+	swap_u16(0x7800U), /* 2: Dark Red   */
+	swap_u16(0xF800U), /* 3: Red        */
+};
+
+/* Alien selection mode: White at [3], Grey at [1] */
+const uint16_t omnitrix_classic_palette_alien_mode[4] = {
+	swap_u16(0x0000U), /* 0: Black      */
+	swap_u16(0x7BEFU), /* 1: Grey       */
+	swap_u16(0xC618U), /* 2: Light Grey */
+	swap_u16(0xFFFFU), /* 3: White      */
+};
+
 constexpr uint16_t SoftwareDebounceDelay = 100;
-constexpr uint8_t MaxLoopCnt = 5;
+constexpr uint8_t MaxLoopCnt = 8;
 UserInput Input = UserInput::NONE;
 
 #ifdef FREERTOS
@@ -278,7 +295,7 @@ void handleOmniWatch()
 		break;
 
 	case States::HANDLE_ALIENS:
-		tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette);//WhiteClr);
+		tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette_alien_mode);//WhiteClr);
 		PinRead = GpioInput();
 //		CurrentState = States::DISCHARGING;
 		if(PinRead & 1 << ACTIVITY_SET)
@@ -293,14 +310,14 @@ void handleOmniWatch()
 	case States::DISCHARGING:
 		for(uint8_t Iter = 0; Iter < MaxLoopCnt; ++Iter)
 		{
-			tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette);//WhiteClr);
-			DisplayDelay(500);
-			tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette);//RedClr);
-			DisplayDelay(500);
+			tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette_alien_mode);//WhiteClr);
+			DisplayDelay(300);
+			tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette_discharged);//RedClr);
+			DisplayDelay(300);
 		}
 		tft.fill_screen(RedClr);
 		DisplayDelay(1500);
-		tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette);//RedClr);
+		tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette_discharged);//RedClr);
 		CurrentState = States::RECHARGING;
 		break;
 
