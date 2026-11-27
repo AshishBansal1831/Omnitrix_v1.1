@@ -231,7 +231,7 @@ public:
 		uint16_t w, uint16_t h,
 		const uint16_t palette[4]);   // 4 RGB565 entries for 2-bit values 0..3
 
-    inline void dma_wait();
+    void dma_wait();
     void dma_send(uint8_t *buf, uint32_t bytes);
     void draw_omnitrix_growth_frame(const uint8_t row_bounds[240], uint16_t triangle_color, uint16_t bg_color);
     void draw_omnitrix_cross_frame(const uint8_t row_bounds[240], uint16_t triangle_color, uint16_t bg_color);

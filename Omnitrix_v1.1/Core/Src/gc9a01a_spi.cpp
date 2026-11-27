@@ -32,8 +32,7 @@ constexpr uint16_t Y_OFFSET = 80;
 static uint8_t  dma_buf[2][DMA_BUF_BYTES];
 #ifdef FREERTOS
 
-TaskHandle_t xGuiTaskHandle = NULL;
-extern TaskHandle_t IPC_Taskhandle;
+
 #else
 
 volatile uint8_t dma_busy = false;      // set in launch, cleared in callback
@@ -60,9 +59,9 @@ static inline uint8_t get_2bit_pixel(const uint8_t *buf, uint16_t width, uint16_
 
 void GC9A01A::init()
 {
-    rst_high(); HAL_Delay(10);
-    rst_low();  HAL_Delay(10);
-    rst_high(); HAL_Delay(120);
+    rst_high(); vTaskDelay(10);
+    rst_low();  vTaskDelay(10);
+    rst_high(); vTaskDelay(120);
 
     write_cmd(0xEF);                                    // Begin inter-register unlock sequence
     write_cmd(0xEB);
@@ -221,10 +220,10 @@ void GC9A01A::init()
     write_cmd(0x21);                                   // Display inversion ON — required by this panel's glass
 
     write_cmd(0x11);                                   // Sleep out — starts internal oscillator
-    HAL_Delay(120);                                    // Mandatory 120ms wait after sleep out
+    vTaskDelay(120);                                    // Mandatory 120ms wait after sleep out
 
     write_cmd(0x29);                                   // Display on
-    HAL_Delay(20);
+    vTaskDelay(20);
 
     fill_screen(0x0000);                               // Clear to black
     vTaskDelay(10);
@@ -771,7 +770,7 @@ void GC9A01A::draw_triangle(uint16_t x1, uint16_t y1, uint16_t x2, uint16_t y2, 
 }
 
 
-inline void GC9A01A::dma_wait()
+void GC9A01A::dma_wait()
 {
 #ifdef FREERTOS
 
@@ -807,38 +806,38 @@ extern void set_esp_ready(bool active);
 extern volatile bool is_tx_pending;
 extern size_t spi_tx_len;
 
-extern "C" void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi)
-{
-#ifdef FREERTOS
-	BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-	if (hspi->Instance == SPI1) // Match your display SPI instance
-	{
-		if (xGuiTaskHandle != NULL)
-		{
-			// Use xTaskNotifyFromISR to match xTaskNotifyWait
-			xTaskNotifyFromISR(
-					xGuiTaskHandle,
-					0x01,               // Set Bit 0
-					eSetBits,
-					&xHigherPriorityTaskWoken
-			);
-		}
-
-		// Context switch inside the ISR if the GUI task has a higher priority than the interrupted task
-		portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
-	}
-	else if (hspi->Instance == SPI2)
-    {
-        // Transfer complete: Clear flag and lower READY line
-        is_tx_pending = false;
-        spi_tx_len = 0;
-
-        set_esp_ready(false);
-        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
-    }
-#else
-    // Called by DMA IRQ when transfer complete
-    dma_busy = 0;
-#endif
-}
+//extern "C" void HAL_SPI_TxCpltCallback(SPI_HandleTypeDef *hspi)
+//{
+//#ifdef FREERTOS
+//	BaseType_t xHigherPriorityTaskWoken = pdFALSE;
+//	if (hspi->Instance == SPI1) // Match your display SPI instance
+//	{
+//		if (xGuiTaskHandle != NULL)
+//		{
+//			// Use xTaskNotifyFromISR to match xTaskNotifyWait
+//			xTaskNotifyFromISR(
+//					xGuiTaskHandle,
+//					0x01,               // Set Bit 0
+//					eSetBits,
+//					&xHigherPriorityTaskWoken
+//			);
+//		}
+//
+//		// Context switch inside the ISR if the GUI task has a higher priority than the interrupted task
+//		portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+//	}
+//	else if (hspi->Instance == SPI2)
+//    {
+//        // Transfer complete: Clear flag and lower READY line
+//        is_tx_pending = false;
+//        spi_tx_len = 0;
+//
+//        set_esp_ready(false);
+//        portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
+//    }
+//#else
+//    // Called by DMA IRQ when transfer complete
+//    dma_busy = 0;
+//#endif
+//}
 

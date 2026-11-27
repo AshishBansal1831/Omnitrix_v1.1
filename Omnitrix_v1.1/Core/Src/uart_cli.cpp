@@ -39,6 +39,10 @@ extern TaskHandle_t IPC_Taskhandle;
 
 extern IpcQueueCom IpcCom;
 
+extern bool printSamples;
+extern FreeRtosMutex printSampleMtx;
+extern QueueHandle_t cliPrintSampleQ;
+
 /* -- Function Declarations -- */
 
 /* Extracts the first integer found in `src_string`, returns it, and sets `length` to number of characters consumed. */
@@ -63,6 +67,9 @@ void mqtt_handler(InterfaceIO *IO, const char* arguments);
 /* clear screen */
 void clear_screen(InterfaceIO *IO, const char* arguments);
 
+/* imu samples */
+void imu_samples(InterfaceIO *IO, const char* arguments);
+
 /* Handle UART Settings */
 void uart_settings(InterfaceIO *Io, const char*);
 
@@ -77,6 +84,7 @@ const static CliStruct_t Command_Handlers[] = {
 	{ .command = "mqtt" , 		   .handler = mqtt_handler,	  .description = "Handler mqtt settings" },
     { .command = "update",         .handler = NULL,           .description = "Should Put Device in update mode" },
 	{ .command = "clear",          .handler = clear_screen,   .description = "clears screen" },
+	{ .command = "imu_samples",    .handler = imu_samples,    .description = "prints the latest IMU samples" },
 };
 
 static const char* CPU_USAGE_Commands[] = { "once", "continue" };
@@ -422,6 +430,57 @@ void clear_screen(InterfaceIO *IO, const char* arguments)
         // \033[H   -> Moves the cursor to the home position (top-left corner)
         IO->print("\033[2J\033[H");
     }
+}
+
+void imu_samples(InterfaceIO *IO, const char* arguments)
+{
+	(void)arguments;
+	if(IO == NULL)
+	{
+		return;
+	}
+
+	{
+		std::lock_guard<FreeRtosMutex> mtx(printSampleMtx);
+		printSamples = true;
+	}
+
+	float samples[3 *2] = {0};
+	uint8_t received_char =0;
+
+	uint32_t cnt = HAL_GetTick();
+
+	while(1)
+	{
+		if(xQueueReceive(cliPrintSampleQ, samples, pdMS_TO_TICKS(100)) != pdPASS)
+		{
+			if((HAL_GetTick()- cnt) > 100)
+			{
+				cnt = HAL_GetTick();
+				IO->print("NO DATA IN QUEUE\r\n");
+			}
+		}
+		else
+		{
+			IO->printf("ACC - %0.3f, %0.3f, %0.3f | ACC - %0.3f, %0.3f, %0.3f\r\n",
+					samples[0], samples[1], samples[2],
+					samples[3], samples[4], samples[5]);
+		}
+
+		if (IO->receive_byte((uint8_t*)&received_char, pdMS_TO_TICKS(20)) == 1)
+		{
+			if (received_char == ENTER || received_char == CAR_RET)
+			{
+				break;
+			}
+		}
+	}
+
+
+	{
+		std::lock_guard<FreeRtosMutex> mtx(printSampleMtx);
+		printSamples = false;
+	}
 }
 
 static inline uint8_t is_baudrate_valid(const uint32_t BaudRate)

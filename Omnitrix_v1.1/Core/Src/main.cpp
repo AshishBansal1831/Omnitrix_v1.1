@@ -27,6 +27,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include <i2c.h>
 #include <stdio.h>
 #include "FreeRTOS.h"
 #include "SEGGER_SYSVIEW.h"
@@ -78,6 +79,7 @@ Time local_time;
 FreeRtosMutex timeMutex;
 
 extern volatile xQueueHandle CliToIpcQueue;
+void imu_task(void *pvParameters);
 
 /* USER CODE END PV */
 
@@ -128,6 +130,7 @@ int main(void) {
 	MX_USB_DEVICE_Init();
 	MX_TIM2_Init();
 	MX_SPI2_Init();
+	MX_I2C1_Init();
 	/* USER CODE BEGIN 2 */
 
 	UsbCdcHandle.init(NULL);
@@ -151,11 +154,13 @@ int main(void) {
 	xTaskCreate(cli_task, "USB CDC CLI Task", 800, &UsbCdcHandle,
 			tskIDLE_PRIORITY + 3, NULL);
 
-	xTaskCreate(gui_task, "Display Task", 1024, NULL,
+	xTaskCreate(gui_task, "Display Task", 2048, NULL,
 			tskIDLE_PRIORITY + 3, NULL);
 
-	xTaskCreate(ipc_task, "IPC Task", 512, NULL,
-			tskIDLE_PRIORITY + 3, NULL);
+//	xTaskCreate(ipc_task, "IPC Task", 512, NULL,
+//			tskIDLE_PRIORITY + 3, NULL);
+
+	xTaskCreate(imu_task, "IMU Task", 512, NULL, tskIDLE_PRIORITY + 2, NULL);
 
 	// 5. Start trace recording right before launching the scheduler
 //    SEGGER_SYSVIEW_Start();

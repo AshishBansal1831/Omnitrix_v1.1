@@ -32,6 +32,8 @@
 #include "omnitrix_2bit.h"
 //#define FREERTOS
 
+void exit_omnitrix_to_lvgl(States &current_state);
+
 #ifdef FREERTOS
 #include "FreeRTOS.h"
 #include "task.h"
@@ -186,7 +188,7 @@ void handleOmniWatch()
 	uint8_t PinRead = 0;
 	static uint8_t CurrentAlienCntr = 0;
 
-	static const uint16_t WhiteClr = GC9A01A::rgb565(255, 255, 255);
+//	static const uint16_t WhiteClr = GC9A01A::rgb565(255, 255, 255);
 	static const uint16_t RedClr = GC9A01A::rgb565(255, 0, 0);
 	static const uint16_t GreenClr = GC9A01A::rgb565(0, 255, 0);
 
@@ -204,6 +206,12 @@ void handleOmniWatch()
 		{
 			FlushGpioNotifications();
 			CurrentState = States::ACTIVATING;
+		}
+		else if (PinRead & ((1U << LEFT_BUT_SET) | (1U << RIGHT_BUT_SET)))
+		{
+			DisplayDelay(SoftwareDebounceDelay);
+			FlushGpioNotifications();
+			exit_omnitrix_to_lvgl(CurrentState);
 		}
 		break;
 
