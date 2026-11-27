@@ -5,6 +5,7 @@
  *      Author: ashish
  */
 #include <stdio.h>
+#include <atomic>
 #include "mpu6500.hpp"
 #include "FreeRTOS.h"
 #include "task.h"
@@ -13,8 +14,7 @@
 
 imu::mpu6500 imu_sensor(hi2c1, imu::ACC_RANGE::RANGE_2G);
 
-bool printSamples = false;
-FreeRtosMutex printSampleMtx;
+std::atomic<bool> printSamples;
 QueueHandle_t cliPrintSampleQ;
 
 void imu_task(void *pvParameters)
@@ -27,7 +27,6 @@ void imu_task(void *pvParameters)
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 
-    printSampleMtx.init();
     cliPrintSampleQ = xQueueCreate(5, sizeof(float) * imu::NO_OF_AXIS * 2);
 
     if(cliPrintSampleQ == NULL)
@@ -42,21 +41,11 @@ void imu_task(void *pvParameters)
 
     for (;;)
     {
-		bool send = false;
         if (imu_sensor.sample_imu())
         {
             imu_sensor.process_last_sample(acc_out, gyro_out);
 
-            // take mutex to check the flag in this round
-            {
-            	std::lock_guard<FreeRtosMutex> mutex(printSampleMtx);
-            	if(printSamples)
-            	{
-            		send = true;
-            	}
-            }
-
-            if(send)
+            if(printSamples.load(std::memory_order_acquire))
             {
 				float queueItem[imu::NO_OF_AXIS * 2] = {
 						acc_out[0], acc_out[1], acc_out[2],

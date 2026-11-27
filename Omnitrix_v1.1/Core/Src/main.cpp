@@ -130,8 +130,10 @@ int main(void) {
 	MX_USB_DEVICE_Init();
 	MX_TIM2_Init();
 	MX_SPI2_Init();
-	MX_I2C1_Init();
+
 	/* USER CODE BEGIN 2 */
+	MX_I2C1_Init();
+	MX_USART2_UART_Init();
 
 	UsbCdcHandle.init(NULL);
 	HAL_TIM_Base_Start(&htim2); // Used for CPU Monitoring Live RUN Time Use

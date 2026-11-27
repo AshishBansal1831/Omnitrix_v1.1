@@ -87,13 +87,13 @@ void MX_GPIO_Init(void)
   /*Configure GPIO pin : LEFT_ROT_BUTTON_Pin */
   GPIO_InitStruct.Pin = LEFT_ROT_BUTTON_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
-  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(LEFT_ROT_BUTTON_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pin : ACTIVITY_BUTTON_Pin */
   GPIO_InitStruct.Pin = ACTIVITY_BUTTON_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
-  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
   HAL_GPIO_Init(ACTIVITY_BUTTON_GPIO_Port, &GPIO_InitStruct);
 
   /*Configure GPIO pin : RIGHT_ROT_BUTTON_Pin */

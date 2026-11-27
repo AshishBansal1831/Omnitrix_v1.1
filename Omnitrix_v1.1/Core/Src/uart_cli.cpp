@@ -11,6 +11,7 @@
 #include <ctype.h>
 #include <settings_task.hpp>
 #include <stdlib.h>
+#include <atomic>
 
 /* -- STM32 Library -- */
 #include "usart.h"
@@ -39,8 +40,7 @@ extern TaskHandle_t IPC_Taskhandle;
 
 extern IpcQueueCom IpcCom;
 
-extern bool printSamples;
-extern FreeRtosMutex printSampleMtx;
+extern std::atomic<bool> printSamples;
 extern QueueHandle_t cliPrintSampleQ;
 
 /* -- Function Declarations -- */
@@ -440,10 +440,7 @@ void imu_samples(InterfaceIO *IO, const char* arguments)
 		return;
 	}
 
-	{
-		std::lock_guard<FreeRtosMutex> mtx(printSampleMtx);
-		printSamples = true;
-	}
+	printSamples.store(true, std::memory_order_release);
 
 	float samples[3 *2] = {0};
 	uint8_t received_char =0;
@@ -467,7 +464,7 @@ void imu_samples(InterfaceIO *IO, const char* arguments)
 					samples[3], samples[4], samples[5]);
 		}
 
-		if (IO->receive_byte((uint8_t*)&received_char, pdMS_TO_TICKS(20)) == 1)
+		if (IO->receive_byte((uint8_t*)&received_char, pdMS_TO_TICKS(10)) == 1)
 		{
 			if (received_char == ENTER || received_char == CAR_RET)
 			{
@@ -476,11 +473,7 @@ void imu_samples(InterfaceIO *IO, const char* arguments)
 		}
 	}
 
-
-	{
-		std::lock_guard<FreeRtosMutex> mtx(printSampleMtx);
-		printSamples = false;
-	}
+	printSamples.store(false, std::memory_order_release);
 }
 
 static inline uint8_t is_baudrate_valid(const uint32_t BaudRate)

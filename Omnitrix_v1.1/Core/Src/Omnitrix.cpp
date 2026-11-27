@@ -30,7 +30,6 @@
 #include "wild_vine_2bit.h"
 #include "xlzr8_2bit.h"
 #include "omnitrix_2bit.h"
-//#define FREERTOS
 
 void exit_omnitrix_to_lvgl(States &current_state);
 
@@ -47,7 +46,6 @@ void exit_omnitrix_to_lvgl(States &current_state);
 #endif
 
 extern GC9A01A tft;
-//extern const uint8_t omnitrix_data[];
 
 const uint8_t* const AlienSchDisplay[] =
 {
@@ -188,7 +186,6 @@ void handleOmniWatch()
 	uint8_t PinRead = 0;
 	static uint8_t CurrentAlienCntr = 0;
 
-//	static const uint16_t WhiteClr = GC9A01A::rgb565(255, 255, 255);
 	static const uint16_t RedClr = GC9A01A::rgb565(255, 0, 0);
 	static const uint16_t GreenClr = GC9A01A::rgb565(0, 255, 0);
 
@@ -196,7 +193,7 @@ void handleOmniWatch()
 	{
 	case States::CHANGE_TO_NORMAL_SCREEN :
 		// Display the symbol and move to IDLE state
-		tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette);//GreenClr);
+		tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette);//`);
 		CurrentState = States::IDLE;
 		break;
 
@@ -216,22 +213,8 @@ void handleOmniWatch()
 		break;
 
 	case States::ACTIVATING:
-//		tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette);//GreenClr);
 		tft.fill_screen(GreenClr);
 		DisplayDelay(500);
-		// Loop through each frame of the animation
-//		for (uint8_t frame = 0; frame < 3; frame++)
-//		{
-////			printf("Frame %d\r\n", frame);
-//			tft.draw_omnitrix_growth_frame(left_triangle_growth[frame], 0x00, GreenClr);
-//			HAL_Delay(100);
-//		}
-//		for (uint8_t frame = 0; frame < 10; frame++)
-//		{
-////			printf("Frame %d\r\n", frame);
-//			tft.draw_omnitrix_cross_frame(omnitrix_cross_bounds[frame], GreenClr, 0x00);
-//			HAL_Delay(200);
-//		}
 
 		//Animation is needed here
 		CurrentAlienCntr = 0;
@@ -281,7 +264,6 @@ void handleOmniWatch()
 			break;
 		}
 
-//		PinRead = HAL_GPIO_ReadPin(RIGHT_ROT_BUTTON_GPIO_Port, RIGHT_ROT_BUTTON_Pin);
 		if(PinRead & 1 << RIGHT_BUT_SET)
 		{
 			DisplayDelay(SoftwareDebounceDelay);
@@ -291,7 +273,6 @@ void handleOmniWatch()
 			break;
 		}
 
-//		PinRead = HAL_GPIO_ReadPin(ACTIVITY_BUTTON_GPIO_Port, ACTIVITY_BUTTON_Pin);
 		if(PinRead & 1 << ACTIVITY_SET)
 		{
 			DisplayDelay(SoftwareDebounceDelay);
@@ -305,7 +286,7 @@ void handleOmniWatch()
 	case States::HANDLE_ALIENS:
 		tft.draw_bitmap_2bit(0, 0,  omnitrix_2bit_map , 240,240,omnitrix_classic_palette_alien_mode);//WhiteClr);
 		PinRead = GpioInput();
-//		CurrentState = States::DISCHARGING;
+
 		if(PinRead & 1 << ACTIVITY_SET)
 		{
 			DisplayDelay(SoftwareDebounceDelay);
