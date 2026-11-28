@@ -5,8 +5,6 @@
  *      Author: ashish
  */
 
-#define FREERTOS
-
 #include <iostream>
 #include <cstring>
 #include <gc9a01a_spi.hpp>

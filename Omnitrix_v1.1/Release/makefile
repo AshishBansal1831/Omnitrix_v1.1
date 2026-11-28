@@ -74,6 +74,11 @@ RM := rm -rf
 -include Middlewares/FreeRTOS/portable/GCC/ARM_CM4F/subdir.mk
 -include Middlewares/FreeRTOS/subdir.mk
 -include Drivers/STM32F4xx_HAL_Driver/Src/subdir.mk
+-include Core/common_libr/crc/subdir.mk
+-include Core/common_libr/buffering/subdir.mk
+-include Core/common_libr/as_pkt/subdir.mk
+-include Core/common_libr/InterfaceStream/subdir.mk
+-include Core/common_libr/InterfaceIO/subdir.mk
 -include Core/Startup/subdir.mk
 -include Core/Src/subdir.mk
 -include Core/Aliens/subdir.mk

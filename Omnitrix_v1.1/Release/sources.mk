@@ -43,6 +43,11 @@ SUBDIRS := \
 Core/Aliens \
 Core/Src \
 Core/Startup \
+Core/common_libr/InterfaceIO \
+Core/common_libr/InterfaceStream \
+Core/common_libr/as_pkt \
+Core/common_libr/buffering \
+Core/common_libr/crc \
 Drivers/STM32F4xx_HAL_Driver/Src \
 Middlewares/FreeRTOS \
 Middlewares/FreeRTOS/portable/GCC/ARM_CM4F \

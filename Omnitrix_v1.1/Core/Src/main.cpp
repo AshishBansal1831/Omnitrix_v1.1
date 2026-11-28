@@ -35,7 +35,9 @@
 #include "task.h"
 #include "semphr.h"
 
-#include "InterfaceIO.h"
+#include "UartIO.h"
+#include "debug_swd.h"
+#include "InterfaceStream.h"
 
 #include "gc9a01a_spi.hpp"
 #include "Omnitrix.hpp"
@@ -61,8 +63,10 @@
 
 /* USER CODE BEGIN PV */
 extern volatile xQueueHandle User_Uart_Queue;
-UartIO UartPort;
+UartIO UartPort(UART_INSTANCE::USART1_INST);
 UsbCdcIO UsbCdcHandle;
+DEBUG_SWD swdIO;
+InterfaceStream debugIO(swdIO);
 
 GC9A01A tft(
 	hspi1,
@@ -140,7 +144,7 @@ int main(void) {
 	MX_I2C1_Init();
 //	MX_USART2_UART_Init();
 
-	UsbCdcHandle.init(NULL);
+//	UsbCdcHandle.init(NULL);
 	HAL_TIM_Base_Start(&htim2); // Used for CPU Monitoring Live RUN Time Use
 
 	// 2. Initialize SystemView BEFORE making ANY FreeRTOS OS object calls
@@ -155,8 +159,8 @@ int main(void) {
 	xTaskCreate(cli_task, "Uart CLI Task", 700, &UartPort,
 			tskIDLE_PRIORITY + 3, NULL);
 
-	xTaskCreate(cli_task, "USB CDC CLI Task", 800, &UsbCdcHandle,
-			tskIDLE_PRIORITY + 3, NULL);
+//	xTaskCreate(cli_task, "USB CDC CLI Task", 800, &UsbCdcHandle,
+//			tskIDLE_PRIORITY + 3, NULL);
 
 	xTaskCreate(gui_task, "Display Task", 2048, NULL,
 			tskIDLE_PRIORITY + 3, NULL);
@@ -296,6 +300,17 @@ void read_time(char *read_time_buf, size_t buf_size)
     // 2. Format string safely outside the lock (HH:MM:SS)
     // Adjust format string depending on display requirement (e.g., "HH:MM:SS" or "HH:MM")
     snprintf(read_time_buf, buf_size, "Date:%02u:%02u:%04u\r\nTime%02u:%02u:%02u", day, month, yr, hr, min, sec);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                            UART IRQ Handler                                */
+/* -------------------------------------------------------------------------- */
+
+/* -- USART1 Interrupt Service Routine -- */
+/* Called when a new byte arrives on USART1. Reads the byte and places it into the CLI queue. */
+extern "C" void USART1_IRQHandler(void)
+{
+    UartPort.handle_isr();
 }
 
 /* USER CODE END 4 */

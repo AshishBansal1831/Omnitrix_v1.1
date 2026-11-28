@@ -27,6 +27,7 @@
 #include "uart_cli.hpp"
 
 #include "InterfaceIO.h"
+#include "InterfaceStream.h"
 #include "cli_.h"
 #include "ipc_task.h"
 
@@ -216,7 +217,7 @@ static inline void display_time(InterfaceIO *Io, const char* arg)
 		Io->print(Buffer);
 		if(*arg == 'c')
 		{
-			if (Io->receive_byte((uint8_t*)&received_char, pdMS_TO_TICKS(500)) == 1)
+			if (Io->receive((uint8_t&)received_char, pdMS_TO_TICKS(500)))
 			{
 				if (received_char == ENTER || received_char == CAR_RET)
 				{
@@ -365,7 +366,7 @@ void cpu_monitor(InterfaceIO *IO, const char* arguments)
 		{
 			// Blocks the task completely for 20ms waiting for input, letting the CPU rest.
 			// 20ms gives instant UI responsiveness while dropping CPU utilization close to 0%.
-			if (IO->receive_byte((uint8_t*)&received_char, pdMS_TO_TICKS(20)) == 1)
+			if (IO->receive((uint8_t&)received_char, pdMS_TO_TICKS(20)))
 			{
 				if (received_char == ENTER || received_char == CAR_RET)
 				{
@@ -462,9 +463,12 @@ void imu_samples(InterfaceIO *IO, const char* arguments)
 			IO->printf("ACC - %0.3f, %0.3f, %0.3f | GYRO - %0.3f, %0.3f, %0.3f\r\n",
 					samples[0], samples[1], samples[2],
 					samples[3], samples[4], samples[5]);
+
+//			cout << "ACC - " << samples[0] <<  samples[1] <<  samples[2] << " | ";
+//			cout << "GYRO - " << samples[3] <<  samples[4] <<  samples[5];
 		}
 
-		if (IO->receive_byte((uint8_t*)&received_char, pdMS_TO_TICKS(10)) == 1)
+		if (IO->receive(received_char, pdMS_TO_TICKS(10)) == 1)
 		{
 			if (received_char == ENTER || received_char == CAR_RET)
 			{
@@ -521,41 +525,3 @@ void uart_settings(InterfaceIO *IO, const char* Arguments)
 //    xQueueSend(SettingsQueue, &uart_settings, portMAX_DELAY);
 }
 
-/* -------------------------------------------------------------------------- */
-/*                            UART IRQ Handler                                */
-/* -------------------------------------------------------------------------- */
-
-/* -- USART1 Interrupt Service Routine -- */
-/* Called when a new byte arrives on USART1. Reads the byte and places it into the CLI queue. */
-extern "C" void USART1_IRQHandler(void)
-{
-    BaseType_t xHigherPriorityTaskWoken = pdFALSE;
-
-    // Check if RXNE flag is active and enabled
-    if (LL_USART_IsActiveFlag_RXNE(USART1) && LL_USART_IsEnabledIT_RXNE(USART1))
-    {
-        // Check for hardware line errors (Overrun, Noise, Framing, Parity)
-        if (LL_USART_IsActiveFlag_ORE(USART1) ||
-            LL_USART_IsActiveFlag_FE(USART1)  ||
-            LL_USART_IsActiveFlag_NE(USART1))
-        {
-            // Clear the error state by reading the data register and discarding the corrupt byte
-            volatile uint8_t discard = LL_USART_ReceiveData8(USART1);
-            (void)discard; // Silence unused variable warning
-        }
-        else
-        {
-            // Clean read of valid data
-            uint8_t received = LL_USART_ReceiveData8(USART1);
-
-            // Send to queue ONLY if the scheduler is running and queue is valid
-            if (User_Uart_Queue != NULL)
-            {
-                xQueueSendFromISR(User_Uart_Queue, &received, &xHigherPriorityTaskWoken);
-            }
-        }
-    }
-
-    // Context switch if a higher priority task was awoken by the new byte
-    portYIELD_FROM_ISR(xHigherPriorityTaskWoken);
-}

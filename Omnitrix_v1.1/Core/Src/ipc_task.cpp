@@ -4,8 +4,6 @@
  *  Created on: 09-Jul-2026
  *      Author: ashish
  */
-#define FREERTOS
-
 #include <limits.h> // Provides ULONG_MAX
 #include "spi.h"
 #include "FreeRTOS.h"
@@ -14,7 +12,7 @@
 
 #include "ipc_task.h"
 #include "cmd_handler.h"
-#include "InterfaceIO.h"
+#include "UartIO.h"
 
 // Define Notification Bitmasks
 #define NOTIFY_BIT_BUF1_READY  (1UL << 0)

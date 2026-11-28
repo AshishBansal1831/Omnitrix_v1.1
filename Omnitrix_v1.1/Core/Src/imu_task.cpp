@@ -50,8 +50,6 @@ void imu_task(void *pvParameters)
     HAL_NVIC_SetPriority(EXTI4_IRQn, 6, 0);
     HAL_NVIC_EnableIRQ(EXTI4_IRQn);
 
-
-    TickType_t last_wake = xTaskGetTickCount();
     std::array<float, imu::NO_OF_AXIS> acc_out;
     std::array<float, imu::NO_OF_AXIS> gyro_out;
     BaseType_t xResult;
