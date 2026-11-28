@@ -19,7 +19,7 @@ extern void handleOmniWatch();
 
 constexpr uint16_t LCD_WIDTH       = 240;
 constexpr uint16_t LCD_HEIGHT      = 240;
-constexpr uint16_t DRAW_BUF_ROWS   = 12;
+constexpr uint16_t DRAW_BUF_ROWS   = 10;
 constexpr uint8_t  GRID_ITEM_COUNT = 6;
 
 enum class AppScreenMode : uint8_t {

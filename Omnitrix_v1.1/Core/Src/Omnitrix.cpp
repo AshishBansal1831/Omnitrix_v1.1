@@ -138,7 +138,7 @@ enum GpioSetBit : uint8_t
 	RIGHT_BUT_SET
 };
 
-inline void FlushGpioNotifications()
+void FlushGpioNotifications()
 {
     uint32_t ulDummy;
     // Clear all pending bits and reset the notification state to un-signaled instantly

@@ -120,6 +120,11 @@ int main(void) {
 	SystemClock_Config();
 
 	/* USER CODE BEGIN SysInit */
+
+
+	// 1. Force priority grouping FIRST so the system registers it
+	HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);
+
 	/* USER CODE END SysInit */
 
 	/* Initialize all configured peripherals */
@@ -133,13 +138,10 @@ int main(void) {
 
 	/* USER CODE BEGIN 2 */
 	MX_I2C1_Init();
-	MX_USART2_UART_Init();
+//	MX_USART2_UART_Init();
 
 	UsbCdcHandle.init(NULL);
 	HAL_TIM_Base_Start(&htim2); // Used for CPU Monitoring Live RUN Time Use
-
-	// 1. Force priority grouping FIRST so the system registers it
-	HAL_NVIC_SetPriorityGrouping(NVIC_PRIORITYGROUP_4);
 
 	// 2. Initialize SystemView BEFORE making ANY FreeRTOS OS object calls
 //    SEGGER_SYSVIEW_Conf();
@@ -158,9 +160,6 @@ int main(void) {
 
 	xTaskCreate(gui_task, "Display Task", 2048, NULL,
 			tskIDLE_PRIORITY + 3, NULL);
-
-//	xTaskCreate(ipc_task, "IPC Task", 512, NULL,
-//			tskIDLE_PRIORITY + 3, NULL);
 
 	xTaskCreate(imu_task, "IMU Task", 512, NULL, tskIDLE_PRIORITY + 2, NULL);
 

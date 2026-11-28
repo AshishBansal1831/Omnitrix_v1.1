@@ -27,6 +27,7 @@
 #include "task.h"
 
 extern uint8_t *dma_ipc_rx_active_buf;
+extern TaskHandle_t xImuTaskHandle;
 /* USER CODE END 0 */
 
 /*----------------------------------------------------------------------------*/
@@ -70,6 +71,9 @@ void MX_GPIO_Init(void)
   /*Configure GPIO pin Output Level */
   HAL_GPIO_WritePin(GPIOD, GPIO_PIN_12|GPIO_PIN_13, GPIO_PIN_RESET);
 
+  /*Configure GPIO pin Output Level */
+  HAL_GPIO_WritePin(GPIOB, GPIO_PIN_3, GPIO_PIN_RESET);
+
   /*Configure GPIO pin : LCD_CHIP_SELECT_Pin */
   GPIO_InitStruct.Pin = LCD_CHIP_SELECT_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
@@ -86,21 +90,15 @@ void MX_GPIO_Init(void)
 
   /*Configure GPIO pin : LEFT_ROT_BUTTON_Pin */
   GPIO_InitStruct.Pin = LEFT_ROT_BUTTON_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  HAL_GPIO_Init(LEFT_ROT_BUTTON_GPIO_Port, &GPIO_InitStruct);
-
-  /*Configure GPIO pin : ACTIVITY_BUTTON_Pin */
-  GPIO_InitStruct.Pin = ACTIVITY_BUTTON_Pin;
-  GPIO_InitStruct.Mode = GPIO_MODE_IT_RISING;
-  GPIO_InitStruct.Pull = GPIO_NOPULL;
-  HAL_GPIO_Init(ACTIVITY_BUTTON_GPIO_Port, &GPIO_InitStruct);
-
-  /*Configure GPIO pin : RIGHT_ROT_BUTTON_Pin */
-  GPIO_InitStruct.Pin = RIGHT_ROT_BUTTON_Pin;
   GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
   GPIO_InitStruct.Pull = GPIO_PULLUP;
-  HAL_GPIO_Init(RIGHT_ROT_BUTTON_GPIO_Port, &GPIO_InitStruct);
+  HAL_GPIO_Init(LEFT_ROT_BUTTON_GPIO_Port, &GPIO_InitStruct);
+
+  /*Configure GPIO pins : ACTIVITY_BUTTON_Pin RIGHT_ROT_BUTTON_Pin */
+  GPIO_InitStruct.Pin = ACTIVITY_BUTTON_Pin|RIGHT_ROT_BUTTON_Pin;
+  GPIO_InitStruct.Mode = GPIO_MODE_IT_FALLING;
+  GPIO_InitStruct.Pull = GPIO_PULLUP;
+  HAL_GPIO_Init(GPIOE, &GPIO_InitStruct);
 
   /*Configure GPIO pin : ESP_READY_Pin */
   GPIO_InitStruct.Pin = ESP_READY_Pin;
@@ -115,6 +113,13 @@ void MX_GPIO_Init(void)
   GPIO_InitStruct.Pull = GPIO_NOPULL;
   GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
   HAL_GPIO_Init(GPIOD, &GPIO_InitStruct);
+
+  /*Configure GPIO pin : PB3 */
+  GPIO_InitStruct.Pin = GPIO_PIN_3;
+  GPIO_InitStruct.Mode = GPIO_MODE_OUTPUT_PP;
+  GPIO_InitStruct.Pull = GPIO_NOPULL;
+  GPIO_InitStruct.Speed = GPIO_SPEED_FREQ_LOW;
+  HAL_GPIO_Init(GPIOB, &GPIO_InitStruct);
 
   /* EXTI interrupt init*/
   HAL_NVIC_SetPriority(EXTI1_IRQn, 6, 0);
@@ -147,9 +152,16 @@ void HAL_GPIO_EXTI_Callback(uint16_t GPIO_Pin)
 		);
 		break;
 
-//    case ESP_CS_Pin:
-//    	HAL_SPI_Receive_IT(&hspi2, &SpiRxByte, sizeof(SpiRxByte));
-//    	break;
+    case IMU_DRDY_EXTI_Pin:
+//    	imu_int_drdy_cb(&xHigherPriorityTaskWoken);
+    	if(xImuTaskHandle != NULL)
+		xTaskNotifyFromISR(
+			xImuTaskHandle,
+			0,
+			eNoAction,
+			&xHigherPriorityTaskWoken
+		);
+    	break;
     }
 
 

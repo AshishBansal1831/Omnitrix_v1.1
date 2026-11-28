@@ -79,6 +79,8 @@ void Error_Handler(void);
 #define RIGHT_ROT_BUTTON_EXTI_IRQn EXTI15_10_IRQn
 #define ESP_READY_Pin GPIO_PIN_15
 #define ESP_READY_GPIO_Port GPIOE
+#define IMU_DRDY_EXTI_Pin GPIO_PIN_4
+#define IMU_DRDY_EXTI_GPIO_Port GPIOB
 
 /* USER CODE BEGIN Private defines */
 enum SpecialChar_t : uint8_t

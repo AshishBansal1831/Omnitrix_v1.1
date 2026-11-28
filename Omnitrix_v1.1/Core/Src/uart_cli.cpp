@@ -459,7 +459,7 @@ void imu_samples(InterfaceIO *IO, const char* arguments)
 		}
 		else
 		{
-			IO->printf("ACC - %0.3f, %0.3f, %0.3f | ACC - %0.3f, %0.3f, %0.3f\r\n",
+			IO->printf("ACC - %0.3f, %0.3f, %0.3f | GYRO - %0.3f, %0.3f, %0.3f\r\n",
 					samples[0], samples[1], samples[2],
 					samples[3], samples[4], samples[5]);
 		}

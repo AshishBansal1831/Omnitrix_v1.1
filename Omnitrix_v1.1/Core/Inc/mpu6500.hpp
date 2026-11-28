@@ -145,6 +145,7 @@ namespace imu {
 		bool init();
 
 		bool sample_imu(void);
+		bool set_odr_1khz_base(uint8_t smplrt_div);
 		void process_last_sample (std::array<float, NO_OF_AXIS> &acc, std::array<float, NO_OF_AXIS> &gyro);
 	};
 

@@ -63,6 +63,10 @@ namespace imu {
 	    constexpr uint8_t GYRO_FS_SEL_MASK       = (0x03U << 3);
 	    constexpr uint8_t ACCEL_AFS_SEL_MASK     = (0x03U << 3);
 
+		constexpr uint8_t RAW_DATA_RDY_EN_BIT  = (1U << 0);
+		constexpr uint8_t LATCH_INT_EN_BIT     = (1U << 5);
+		constexpr uint8_t INT_ANYRD_2CLEAR_BIT = (1U << 4);
+
 	    // Exit sleep mode and select best available clock source (PLL)
 	    if (!update_bits(REG::PWR_MGMT_1, PWR_MGMT_1_SLEEP_BIT, PWR_MGMT_1_CLKSEL_AUTO))
 	    {
@@ -76,6 +80,20 @@ namespace imu {
 	    {
 	        return false;
 	    }
+
+	    // Clear INT_PIN_CFG latch/clear bits first, then apply desired mode
+		uint8_t pin_cfg_clear = LATCH_INT_EN_BIT | INT_ANYRD_2CLEAR_BIT;
+		uint8_t pin_cfg_set   = INT_ANYRD_2CLEAR_BIT /*| (latch_until_cleared ? LATCH_INT_EN_BIT : 0U)*/;
+
+		if (!update_bits(REG::INT_PIN_CFG, pin_cfg_clear, pin_cfg_set))
+		{
+			return false;
+		}
+
+		if(!update_bits(REG::INT_ENABLE, RAW_DATA_RDY_EN_BIT, RAW_DATA_RDY_EN_BIT))
+		{
+			return false;
+		}
 
 	    if (enAcc)
 	    {
@@ -94,6 +112,8 @@ namespace imu {
 	            return false;
 	        }
 	    }
+
+	    set_odr_1khz_base(9);
 
 	    return true;
 	}
@@ -122,6 +142,37 @@ namespace imu {
 			gyro_raw[Iter] = (static_cast<uint16_t>(sample[2 * Iter]) << 8) | static_cast<uint16_t>(sample[2 * Iter + 1]);
 		}
 		return true;
+	}
+
+	// Sets ODR = Gyro_ODR / (1 + smplrt_div).
+	// For 100 Hz from a 1 kHz gyro rate: 1000 / (1 + 9) = 100 Hz.
+	bool mpu6500::set_odr_1khz_base(uint8_t smplrt_div)
+	{
+	    constexpr uint8_t SMPLRT_DIV_REG  = 0x19U;
+	    constexpr uint8_t CONFIG_REG      = 0x1AU;
+	    constexpr uint8_t GYRO_CONFIG_REG = 0x1BU;
+	    constexpr uint8_t ACCEL_CFG2_REG  = 0x1DU;
+
+	    // 1. Enable gyro DLPF (FCHOICE_B = 00 -> bits [1:0] = 00 in GYRO_CONFIG)
+	    if (!update_bits(static_cast<REG>(GYRO_CONFIG_REG), 0x03U, 0x00U))
+	    {
+	        return false;
+	    }
+
+	    // 2. Set gyro DLPF_CFG = 3 (e.g., ~41 Hz BW) in CONFIG bits [2:0] -> 1 kHz base rate
+	    if (!update_bits(static_cast<REG>(CONFIG_REG), 0x07U, 0x03U))
+	    {
+	        return false;
+	    }
+
+	    // 3. Set accel DLPF active (ACCEL_FCHOICE_B = 0 -> bit 3 = 0) and A_DLPF_CFG = 3 in ACCEL_CONFIG2
+	    if (!update_bits(static_cast<REG>(ACCEL_CFG2_REG), 0x0FU, 0x03U))
+	    {
+	        return false;
+	    }
+
+	    // 4. Write divider: ODR = 1000 Hz / (1 + smplrt_div)
+	    return write_reg(static_cast<REG>(SMPLRT_DIV_REG), smplrt_div);
 	}
 
 
