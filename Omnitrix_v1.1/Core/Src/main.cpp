@@ -141,6 +141,7 @@ int main(void) {
 	MX_SPI2_Init();
 
 	/* USER CODE BEGIN 2 */
+	HAL_I2C_DeInit(&hi2c1);
 	MX_I2C1_Init();
 //	MX_USART2_UART_Init();
 
@@ -159,8 +160,8 @@ int main(void) {
 	xTaskCreate(cli_task, "Uart CLI Task", 700, &UartPort,
 			tskIDLE_PRIORITY + 3, NULL);
 
-//	xTaskCreate(cli_task, "USB CDC CLI Task", 800, &UsbCdcHandle,
-//			tskIDLE_PRIORITY + 3, NULL);
+	xTaskCreate(cli_task, "USB CDC CLI Task", 800, &UsbCdcHandle,
+			tskIDLE_PRIORITY + 3, NULL);
 
 	xTaskCreate(gui_task, "Display Task", 2048, NULL,
 			tskIDLE_PRIORITY + 3, NULL);

@@ -6,13 +6,15 @@
  */
 
 #include "mpu6500.hpp"
+#include "FreeRTOS.h"
+#include "task.h"
 
 namespace imu {
 
 	// private members of mpu6500
 	bool mpu6500::write_reg(REG reg, uint8_t value)
 	{
-		if(HAL_I2C_Mem_Write(&handle_, static_cast<uint16_t>(MPU6500_I2C_ADDR), static_cast<uint16_t>(reg), I2C_MEMADD_SIZE_8BIT, &value, 1, HAL_MAX_DELAY) != HAL_OK)
+		if(HAL_I2C_Mem_Write(&handle_, static_cast<uint16_t>(MPU6500_I2C_ADDR), static_cast<uint16_t>(reg), I2C_MEMADD_SIZE_8BIT, &value, 1, 20) != HAL_OK)
 		{
 			return false;
 		}
@@ -23,13 +25,14 @@ namespace imu {
 	{
 		if(HAL_I2C_Mem_Read(&handle_, static_cast<uint16_t>(MPU6500_I2C_ADDR), static_cast<uint16_t>(reg), I2C_MEMADD_SIZE_8BIT, &value, 1, HAL_MAX_DELAY) != HAL_OK)
 		{
+//			volatile HAL_I2C_StateTypeDef status = HAL_I2C_GetState(&hi2c1);
 			return false;
 		}
 		return true;
 	}
 
 	bool mpu6500::read_regs(REG start_reg, uint8_t *buf, size_t len) {
-		if(HAL_I2C_Mem_Read(&handle_, static_cast<uint16_t>(MPU6500_I2C_ADDR), static_cast<uint16_t>(start_reg), I2C_MEMADD_SIZE_8BIT, buf, len, HAL_MAX_DELAY) != HAL_OK)
+		if(HAL_I2C_Mem_Read(&handle_, static_cast<uint16_t>(MPU6500_I2C_ADDR), static_cast<uint16_t>(start_reg), I2C_MEMADD_SIZE_8BIT, buf, len, 20) != HAL_OK)
 		{
 			return false;
 		}
@@ -40,7 +43,7 @@ namespace imu {
 		uint8_t value = 0;
 		if(!read_reg(reg, value))
 		{
-			return false;
+			return false; // returning from here
 		}
 
 		value &= ~clear_mask;
@@ -60,6 +63,7 @@ namespace imu {
 	{
 	    constexpr uint8_t PWR_MGMT_1_SLEEP_BIT   = (1U << 6);
 	    constexpr uint8_t PWR_MGMT_1_CLKSEL_AUTO = 0x01U;
+	    constexpr uint8_t PWR_MGMT_1_H_RESET	 = (0x07);
 	    constexpr uint8_t GYRO_FS_SEL_MASK       = (0x03U << 3);
 	    constexpr uint8_t ACCEL_AFS_SEL_MASK     = (0x03U << 3);
 
@@ -68,13 +72,15 @@ namespace imu {
 		constexpr uint8_t INT_ANYRD_2CLEAR_BIT = (1U << 4);
 
 	    // Exit sleep mode and select best available clock source (PLL)
-	    if (!update_bits(REG::PWR_MGMT_1, PWR_MGMT_1_SLEEP_BIT, PWR_MGMT_1_CLKSEL_AUTO))
+	    if (!update_bits(REG::PWR_MGMT_1, PWR_MGMT_1_SLEEP_BIT | PWR_MGMT_1_H_RESET, PWR_MGMT_1_CLKSEL_AUTO))
 	    {
-	        return false;
+//	        return false;
 	    }
-
+#ifndef FREERTOS
 	    HAL_Delay(10);
-
+#else
+	    vTaskDelay(pdMS_TO_TICKS(10));
+#endif
 	    // Confirm sensor identity (0x70 for MPU-6500)
 	    if (!read_who_i_am())
 	    {

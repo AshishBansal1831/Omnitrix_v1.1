@@ -21,7 +21,6 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
-#include "SEGGER_RTT.h"
 
 /* -- User Library -- */
 #include "uart_cli.hpp"
@@ -30,6 +29,7 @@
 #include "InterfaceStream.h"
 #include "cli_.h"
 #include "ipc_task.h"
+#include "imu_task.hpp"
 
 /* -- Extern Variables -- */
 extern UART_HandleTypeDef hUSART1;
@@ -41,7 +41,7 @@ extern TaskHandle_t IPC_Taskhandle;
 
 extern IpcQueueCom IpcCom;
 
-extern std::atomic<bool> printSamples;
+extern std::atomic<imu_sampling_modes> printSamples;
 extern QueueHandle_t cliPrintSampleQ;
 
 /* -- Function Declarations -- */
@@ -433,39 +433,84 @@ void clear_screen(InterfaceIO *IO, const char* arguments)
     }
 }
 
-void imu_samples(InterfaceIO *IO, const char* arguments)
+namespace
 {
-	(void)arguments;
-	if(IO == NULL)
+	template <size_t N>
+	constexpr size_t str_len(const char (&)[N]) noexcept
+	{
+		return (N > 0U) ? (N - 1U) : 0U;
+	}
+
+	imu_sampling_modes parse_sampling_mode(const char *args) noexcept
+	{
+		if (args == nullptr || args[0] == '\0')
+		{
+			return imu_sampling_modes::current;
+		}
+
+		constexpr char avg_cmd[]     = "avg";
+		constexpr char average_cmd[] = "average";
+		constexpr char hz20_cmd[]    = "20Hz";
+
+		if (strncasecmp(args, avg_cmd, str_len(avg_cmd)) == 0 ||
+				strncasecmp(args, average_cmd, str_len(average_cmd)) == 0)
+		{
+			return imu_sampling_modes::average;
+		}
+
+		if (strncasecmp(args, hz20_cmd, str_len(hz20_cmd)) == 0)
+		{
+			return imu_sampling_modes::sample_avg_20Hz;
+		}
+
+		return imu_sampling_modes::current;
+	}
+} // namespace
+
+void imu_samples(InterfaceIO *IO, const char *arguments)
+{
+	if (IO == nullptr)
 	{
 		return;
 	}
 
-	printSamples.store(true, std::memory_order_release);
-
-	float samples[3 *2] = {0};
-	uint8_t received_char =0;
-
-	uint32_t cnt = HAL_GetTick();
-
-	while(1)
+	if(cliPrintSampleQ == nullptr)
 	{
-		if(xQueueReceive(cliPrintSampleQ, samples, pdMS_TO_TICKS(100)) != pdPASS)
+		IO->print("QUEUE NOT INITIALIZED\r\n");
+		return;
+	}
+
+	constexpr char help_cmd[] = "help";
+	if (arguments != nullptr && strncasecmp(arguments, help_cmd, str_len(help_cmd)) == 0)
+	{
+		IO->print("Usage: imu_samples [current|avg|20Hz|help] (press Enter to stop)\r\n");
+		return;
+	}
+
+	IO->printf("Got argument - [%s]\r\n", arguments);
+
+	const imu_sampling_modes mode = parse_sampling_mode(arguments + 1);
+	xQueueReset(cliPrintSampleQ);
+	printSamples.store(mode, std::memory_order_release);
+
+	float samples[3 * 2] = {0.0f};
+	uint8_t received_char = 0U;
+	uint32_t last_no_data_log_ms = HAL_GetTick();
+
+	for (;;)
+	{
+		if (xQueueReceive(cliPrintSampleQ, samples, pdMS_TO_TICKS(100)) == pdPASS)
 		{
-			if((HAL_GetTick()- cnt) > 100)
-			{
-				cnt = HAL_GetTick();
-				IO->print("NO DATA IN QUEUE\r\n");
-			}
-		}
-		else
-		{
-			IO->printf("ACC - %0.3f, %0.3f, %0.3f | GYRO - %0.3f, %0.3f, %0.3f\r\n",
+			last_no_data_log_ms = HAL_GetTick();
+			IO->printf(
+					"ACC - %.3f, %.3f, %.3f | GYRO - %.3f, %.3f, %.3f\r\n",
 					samples[0], samples[1], samples[2],
 					samples[3], samples[4], samples[5]);
-
-//			cout << "ACC - " << samples[0] <<  samples[1] <<  samples[2] << " | ";
-//			cout << "GYRO - " << samples[3] <<  samples[4] <<  samples[5];
+		}
+		else if ((HAL_GetTick() - last_no_data_log_ms) >= 500U)
+		{
+			last_no_data_log_ms = HAL_GetTick();
+			IO->print("NO DATA IN QUEUE\r\n");
 		}
 
 		if (IO->receive(received_char, pdMS_TO_TICKS(10)) == 1)
@@ -477,7 +522,8 @@ void imu_samples(InterfaceIO *IO, const char* arguments)
 		}
 	}
 
-	printSamples.store(false, std::memory_order_release);
+	printSamples.store(imu_sampling_modes::none, std::memory_order_release);
+	xQueueReset(cliPrintSampleQ);
 }
 
 static inline uint8_t is_baudrate_valid(const uint32_t BaudRate)
