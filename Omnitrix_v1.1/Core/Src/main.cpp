@@ -42,6 +42,8 @@
 #include "gc9a01a_spi.hpp"
 #include "Omnitrix.hpp"
 #include "cpp_mutex.hpp"
+
+#include "algo_task.hpp"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -168,6 +170,7 @@ int main(void) {
 
 	xTaskCreate(imu_task, "IMU Task", 512, NULL, tskIDLE_PRIORITY + 2, NULL);
 
+	xTaskCreate(algo_task, "ALGO Task", 512, NULL, tskIDLE_PRIORITY + 2, NULL);
 	// 5. Start trace recording right before launching the scheduler
 //    SEGGER_SYSVIEW_Start();
 

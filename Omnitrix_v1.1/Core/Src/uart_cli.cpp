@@ -12,6 +12,7 @@
 #include <settings_task.hpp>
 #include <stdlib.h>
 #include <atomic>
+#include <cctype>
 
 /* -- STM32 Library -- */
 #include "usart.h"
@@ -30,6 +31,7 @@
 #include "cli_.h"
 #include "ipc_task.h"
 #include "imu_task.hpp"
+#include "algo_task.hpp"
 
 /* -- Extern Variables -- */
 extern UART_HandleTypeDef hUSART1;
@@ -42,7 +44,9 @@ extern TaskHandle_t IPC_Taskhandle;
 extern IpcQueueCom IpcCom;
 
 extern std::atomic<imu_sampling_modes> printSamples;
+extern std::atomic<Algo_Out> cliAlgoRequest;
 extern QueueHandle_t cliPrintSampleQ;
+extern QueueHandle_t cliAlgoQ;
 
 /* -- Function Declarations -- */
 
@@ -71,6 +75,9 @@ void clear_screen(InterfaceIO *IO, const char* arguments);
 /* imu samples */
 void imu_samples(InterfaceIO *IO, const char* arguments);
 
+/* algo_out */
+void algo_out(InterfaceIO *IO, const char* arguments);
+
 /* Handle UART Settings */
 void uart_settings(InterfaceIO *Io, const char*);
 
@@ -86,6 +93,7 @@ const static CliStruct_t Command_Handlers[] = {
     { .command = "update",         .handler = NULL,           .description = "Should Put Device in update mode" },
 	{ .command = "clear",          .handler = clear_screen,   .description = "clears screen" },
 	{ .command = "imu_samples",    .handler = imu_samples,    .description = "prints the latest IMU samples" },
+	{ .command = "algo_out",       .handler = algo_out,       .description = "prints the latest output of algorithm"},
 };
 
 static const char* CPU_USAGE_Commands[] = { "once", "continue" };
@@ -523,6 +531,150 @@ void imu_samples(InterfaceIO *IO, const char *arguments)
 	}
 
 	printSamples.store(imu_sampling_modes::none, std::memory_order_release);
+	xQueueReset(cliPrintSampleQ);
+}
+
+namespace {
+
+bool equals_ignore_case(const char* a, const char* b)
+{
+    if (a == nullptr || b == nullptr)
+    {
+        return false;
+    }
+
+    while (*a != '\0' && *b != '\0')
+    {
+        unsigned char ca = static_cast<unsigned char>(*a);
+        unsigned char cb = static_cast<unsigned char>(*b);
+        if (std::tolower(ca) != std::tolower(cb))
+        {
+            return false;
+        }
+        ++a;
+        ++b;
+    }
+
+    return (*a == '\0' && *b == '\0');
+}
+
+const char* skip_leading_spaces(const char* s)
+{
+    if (s == nullptr)
+    {
+        return "";
+    }
+    while (*s == ' ' || *s == '\t')
+    {
+        ++s;
+    }
+    return s;
+}
+
+bool parse_algo_out(const char* arg, Algo_Out& out_mode)
+{
+    const char* p = skip_leading_spaces(arg);
+    if (*p == '\0' || equals_ignore_case(p, "none"))
+    {
+        out_mode = Algo_Out::none;
+        return true;
+    }
+    if (equals_ignore_case(p, "orientation"))
+    {
+        out_mode = Algo_Out::orientation;
+        return true;
+    }
+    if (equals_ignore_case(p, "acceleration"))
+    {
+        out_mode = Algo_Out::acceleration;
+        return true;
+    }
+    if (equals_ignore_case(p, "velocity"))
+    {
+        out_mode = Algo_Out::velocity;
+        return true;
+    }
+    if (equals_ignore_case(p, "location"))
+    {
+        out_mode = Algo_Out::location;
+        return true;
+    }
+    return false;
+}
+
+const char* algo_out_label(Algo_Out mode)
+{
+    switch (mode)
+    {
+        case Algo_Out::orientation:  return "orientation";
+        case Algo_Out::acceleration: return "acceleration";
+        case Algo_Out::velocity:     return "velocity";
+        case Algo_Out::location:     return "location";
+        case Algo_Out::none:
+        default:                     return "none";
+    }
+}
+
+} // namespace
+
+void algo_out(InterfaceIO *IO, const char* arguments)
+{
+    if (IO == nullptr)
+    {
+        return;
+    }
+
+    if (cliAlgoQ == nullptr)
+    {
+        IO->print("QUEUE NOT INITIALIZED\r\n");
+        return;
+    }
+
+    Algo_Out mode = Algo_Out::none;
+    if (!parse_algo_out(arguments, mode))
+    {
+        IO->print("Usage: algo_out <none|orientation|acceleration|velocity|location>\r\n");
+        return;
+    }
+
+    // Request/select which 3-axis output algo_task should publish to AlgoQ
+    cliAlgoRequest.store(mode, std::memory_order_release);
+
+    if (mode == Algo_Out::none)
+    {
+        IO->print("ALGO OUT: none\r\n");
+        return;
+    }
+
+    // Drain any stale samples so you read a fresh sample for the requested mode
+    float sample[NO_OF_AXIS] = {0.0f};
+    uint8_t received_char = 0;
+
+    for (;;)
+	{
+		if (xQueueReceive(cliAlgoQ, sample, pdMS_TO_TICKS(1000)) != pdPASS)
+		{
+			IO->print("ALGO OUT TIMEOUT\r\n");
+			continue;
+		}
+
+		IO->printf("%s: %.3f, %.3f, %.3f\r\n",
+				  algo_out_label(mode),
+				  static_cast<double>(sample[0]),
+				  static_cast<double>(sample[1]),
+				  static_cast<double>(sample[2]));
+
+		if (IO->receive(received_char, pdMS_TO_TICKS(10)) == 1)
+		{
+			if (received_char == ENTER || received_char == CAR_RET)
+			{
+				break;
+			}
+		}
+
+	}
+
+    printSamples.store(imu_sampling_modes::none, std::memory_order_release);
 	xQueueReset(cliPrintSampleQ);
 }
 

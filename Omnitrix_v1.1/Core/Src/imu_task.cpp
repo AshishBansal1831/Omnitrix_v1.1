@@ -12,31 +12,11 @@
 #include "queue.h"
 #include "cpp_mutex.hpp"
 #include "imu_task.hpp"
+#include "algo_task.hpp"
 
-struct manage_avg {
-private :
-	float increment_avg(float cur_avg, uint32_t cur_no, float new_data)
-	{
-	    const float n_next = static_cast<float>(cur_no) + 1.0f; // debugger is stopping here again and again
-	    return cur_avg + (new_data - cur_avg) / n_next;
-	}
-public:
-	float acc[imu::NO_OF_AXIS] = {0};
-	float gyro[imu::NO_OF_AXIS] = {0};
-	uint32_t totalSamples = 0;
-
-	void add(float samples[imu::NO_OF_AXIS * 2]) // acc, gyro together
-	{
-		for(uint8_t Iter = 0; Iter < imu::NO_OF_AXIS; ++Iter)
-		{
-			acc[Iter] = increment_avg(acc[Iter], totalSamples, samples[Iter]); // at first acc data
-			gyro[Iter] = increment_avg(gyro[Iter], totalSamples, samples[imu::NO_OF_AXIS + Iter]); // then gyro data
-		}
-		totalSamples++;
-	}
-};
 
 extern void FlushGpioNotifications();
+extern QueueHandle_t AlgoQ;;
 
 imu::mpu6500 imu_sensor(hi2c1, imu::ACC_RANGE::RANGE_2G);
 
@@ -50,15 +30,11 @@ void imu_task(void *pvParameters)
 {
     (void)pvParameters;
     manage_avg ImuAvgTotal;
-    bool init_done = false;
-
     // Wait briefly if power rails / peripherals need settling after scheduler start
     while (!imu_sensor.init())
     {
         vTaskDelay(pdMS_TO_TICKS(100));
     }
-
-    init_done = true;
 
     xImuTaskHandle = xTaskGetCurrentTaskHandle();
     cliPrintSampleQ = xQueueCreate(5, sizeof(float) * imu::NO_OF_AXIS * 2);
@@ -113,6 +89,9 @@ void imu_task(void *pvParameters)
 				ImuAvgTotal.acc[0], ImuAvgTotal.acc[1], ImuAvgTotal.acc[2],
 				ImuAvgTotal.gyro[0], ImuAvgTotal.gyro[1], ImuAvgTotal.gyro[2],
 			};
+
+			if(AlgoQ != NULL)
+			xQueueSend(AlgoQ, Item, pdMS_TO_TICKS(5));
 
             switch(printSamples.load(std::memory_order_acquire))
             {

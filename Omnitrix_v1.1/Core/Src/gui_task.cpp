@@ -39,21 +39,21 @@ lv_obj_t * back_btn           = nullptr;
 lv_obj_t * menu_title_label   = nullptr;
 
 const char * menu_names[GRID_ITEM_COUNT] = {
-    "SELECT ALIEN",
+    "IMU DATA",
     "OMNITRIX",
     "SETTINGS",
-    "AUDIO CONFIG",
+    "ALGORITHM",
     "COMMS LINK",
     "SHUTDOWN"
 };
 
 const char * icon_symbols[GRID_ITEM_COUNT] = {
-    LV_SYMBOL_IMAGE,
+    LV_SYMBOL_REFRESH,
     LV_SYMBOL_CHARGE,
     LV_SYMBOL_SETTINGS,
-    LV_SYMBOL_AUDIO,
+    LV_SYMBOL_GPS,
     LV_SYMBOL_BLUETOOTH,
-    LV_SYMBOL_POWER
+    LV_SYMBOL_BACKSPACE
 };
 
 TaskHandle_t xGuiTaskHandle = NULL;

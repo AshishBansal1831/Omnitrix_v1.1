@@ -1,5 +1,6 @@
 "./Core/Aliens/omnitrix.o"
 "./Core/Src/Omnitrix.o"
+"./Core/Src/algo_task.o"
 "./Core/Src/cli_.o"
 "./Core/Src/cmd_handler.o"
 "./Core/Src/dma.o"
