@@ -20,40 +20,45 @@ StreamBufferHandle_t UsbCdcStreamBuffer = NULL;
 
 size_t InterfaceIO::get_string_input(char *ReceivedCmd, const size_t buf_size, const char *tag)
 {
-    char received_char = 0;
-    size_t index = 0;
-
-    if(tag != nullptr)
-    {
-    	this->print(tag);
+    if (ReceivedCmd == nullptr || buf_size == 0) {
+        return 0;
     }
 
-    do
-    {
-    	received_char = (char)this->receive();
+    if (tag != nullptr) {
+        this->print(tag);
+    }
 
-        switch (received_char)
-        {
-            case BACK_SPACE:
-            	this->write(' ');
-            	this->write(BACK_SPACE);
-            	this->write(BACK_SPACE);
-            	ReceivedCmd[index--] = NULL_CHAR;
-                break;
+    size_t index = 0;
+    ReceivedCmd[0] = NULL_CHAR;
 
-            case CAR_RET:
-            case ENTER:
-            	ReceivedCmd[index] = NULL_CHAR;
-            	this->print("\r\n");
-                break;
-
-            default:
-            	this->write(received_char);
-                ReceivedCmd[index++] = received_char;
-                break;
+    for (;;) {
+        const int raw = this->receive();
+        if (raw < 0) {
+            continue;  // or break/return on fatal error/timeout
         }
 
-    } while (received_char != ENTER && received_char != CAR_RET && buf_size);
+        const char ch = static_cast<char>(raw);
+
+        if (ch == BACK_SPACE || ch == 0x7F) {  // DEL is common on Linux/Ubuntu terminals
+            if (index > 0) {
+                index--;
+                ReceivedCmd[index] = NULL_CHAR;
+                this->print("\b \b");
+            }
+            continue;
+        }
+
+        if (ch == CAR_RET || ch == ENTER) {
+            this->print("\r\n");
+            break;
+        }
+
+        if (index < (buf_size - 1)) {
+            ReceivedCmd[index++] = ch;
+            ReceivedCmd[index] = NULL_CHAR;
+            this->write(ch);
+        }
+    }
 
     return index;
 }

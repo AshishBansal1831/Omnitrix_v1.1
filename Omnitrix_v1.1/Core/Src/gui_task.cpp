@@ -4,13 +4,109 @@
  *  Created on: 18-Jul-2026
  *      Author: ashish
  */
+#include <stdio.h>
+#include <atomic>
 #include "gc9a01a_spi.hpp"
 #include "Omnitrix.hpp"
 #include "FreeRTOS.h"
 #include "task.h"
+#include "queue.h"
 
 #include "lvgl.h"
 #include "src/hal/lv_hal_tick.h"
+
+extern QueueHandle_t guiPrintSampleQ;
+
+void clock_timer_cb(lv_timer_t *timer);
+
+struct ClockContext {
+    lv_obj_t *label = nullptr;
+    uint32_t total_seconds = 12U * 3600U + 60U;  // 12:01:00
+    char buf[16] = "12:01:00";
+};
+
+void format_12h_clock(uint32_t sec, char *out, size_t out_size)
+{
+    const uint32_t day_sec = sec % 86400U;
+    const uint32_t hour24 = day_sec / 3600U;
+    const uint32_t minute = (day_sec % 3600U) / 60U;
+    const uint32_t second = day_sec % 60U;
+
+    const char *ampm = (hour24 >= 12U) ? "PM" : "AM";
+    uint32_t hour12 = hour24 % 12U;
+    if (hour12 == 0U) {
+        hour12 = 12U;
+    }
+
+    snprintf(out, out_size, "%02u:%02u:%02u %s",
+                  static_cast<unsigned>(hour12),
+                  static_cast<unsigned>(minute),
+                  static_cast<unsigned>(second),
+                  ampm);
+}
+
+struct frontScreen
+{
+	lv_obj_t *screen = nullptr;
+	ClockContext ctx{};
+
+	void load_screen();
+
+	void create_digital_clock()
+	{
+		ctx.total_seconds = 12U * 3600U + 60U;
+
+		ctx.label = lv_label_create(screen);
+		lv_obj_center(ctx.label);
+		lv_obj_set_style_text_color(ctx.label, lv_color_make(120, 255, 140), LV_PART_MAIN | LV_STATE_DEFAULT);
+
+		format_12h_clock(ctx.total_seconds, ctx.buf, sizeof(ctx.buf));
+		lv_label_set_text_static(ctx.label, ctx.buf);
+		lv_obj_set_style_text_font(ctx.label, &lv_font_montserrat_18, 0);
+
+
+		lv_timer_create(clock_timer_cb, 1000, this);
+	}
+
+	void add_circular_green_edge_glow()
+	{
+	    lv_obj_set_style_bg_color(screen, lv_color_make(0, 0, 0), 0);
+	    lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, 0);
+
+	    // Outer glow ring
+	    lv_obj_t * glow = lv_obj_create(screen);
+	    lv_obj_remove_style_all(glow);
+	    lv_obj_set_size(glow, 236, 236);
+	    lv_obj_center(glow);
+	    lv_obj_clear_flag(glow, LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE);
+
+	    lv_obj_set_style_radius(glow, LV_RADIUS_CIRCLE, 0);
+	    lv_obj_set_style_border_color(glow, lv_color_make(120, 255, 140), 0);
+	    lv_obj_set_style_border_width(glow, 4, 0);
+	    lv_obj_set_style_border_opa(glow, LV_OPA_70, 0);
+
+	    // Soft inner-ish bloom via shadow
+	    lv_obj_set_style_shadow_color(glow, lv_color_make(250, 255, 70), 0);
+//	    lv_obj_set_style_shadow_width(glow, 28, 0);
+	    lv_obj_set_style_shadow_spread(glow, 6, 0);
+	    lv_obj_set_style_shadow_opa(glow, LV_OPA_40, 0);
+
+	    // Keep it behind interactive widgets if needed, or on top with non-clickable flags
+	    lv_obj_move_background(glow);
+	}
+
+
+};
+
+frontScreen FrontScreen;
+
+void clock_timer_cb(lv_timer_t *timer)
+{
+	ClockContext &ctx = FrontScreen.ctx;
+	ctx.total_seconds = (ctx.total_seconds + 1U) % 86400U;
+	format_12h_clock(ctx.total_seconds, ctx.buf, sizeof(ctx.buf));
+	lv_label_set_text_static(ctx.label, ctx.buf);
+}
 
 extern GC9A01A tft;
 extern const uint8_t omnitrix_data[];
@@ -38,33 +134,91 @@ lv_obj_t * omni_status_screen = nullptr;
 lv_obj_t * back_btn           = nullptr;
 lv_obj_t * menu_title_label   = nullptr;
 
-const char * menu_names[GRID_ITEM_COUNT] = {
-    "IMU DATA",
-    "OMNITRIX",
-    "SETTINGS",
-    "ALGORITHM",
-    "COMMS LINK",
-    "SHUTDOWN"
+using lv_event_cb_t = void (*)(lv_event_t *);
+
+static void imu_data_clicked_cb(lv_event_t * e);
+static void menu_item_event_cb(lv_event_t * e);
+static void charge_btn_clicked_cb(lv_event_t * e);
+static void back_btn_clicked_cb(lv_event_t * e);
+
+struct menu_items {
+    const char * name = nullptr;
+    const char * icon = nullptr;
+    lv_event_cb_t on_click = nullptr;
 };
 
-const char * icon_symbols[GRID_ITEM_COUNT] = {
-    LV_SYMBOL_REFRESH,
-    LV_SYMBOL_CHARGE,
-    LV_SYMBOL_SETTINGS,
-    LV_SYMBOL_GPS,
-    LV_SYMBOL_BLUETOOTH,
-    LV_SYMBOL_BACKSPACE
+menu_items Items[GRID_ITEM_COUNT] = {
+    { "IMU DATA",   LV_SYMBOL_REFRESH,   imu_data_clicked_cb    },
+    { "OMNITRIX",   LV_SYMBOL_CHARGE,    charge_btn_clicked_cb  },
+    { "SETTINGS",   LV_SYMBOL_SETTINGS,  nullptr     },
+    { "ALGORITHM",  LV_SYMBOL_GPS,       nullptr     },
+    { "COMMS LINK", LV_SYMBOL_BLUETOOTH, nullptr     },
+    { "SHUTDOWN",   LV_SYMBOL_BACKSPACE, back_btn_clicked_cb    },
 };
+
+static void imu_view_timer_cb(lv_timer_t *timer);
+static void imu_view_exit_cb(lv_event_t * e);
+extern std::atomic<bool> displaySample;
+struct s_imu_screen_t
+{
+	lv_obj_t *screen = nullptr;
+	lv_obj_t *accLabel = nullptr;
+	lv_obj_t *gyroLabel = nullptr;
+
+	float acc[3];
+	float gyro[3];
+	/* Fire every 1000 ms */
+	lv_timer_t *timer = nullptr;
+	uint32_t Tick = 0;
+
+	void load_screen()
+	{
+		if (screen != nullptr)
+		{
+			if (timer != nullptr) {
+				lv_timer_resume(timer);
+			}
+			if (main_navigation_group != nullptr && accLabel != nullptr) {
+				lv_group_remove_all_objs(main_navigation_group);
+				lv_group_add_obj(main_navigation_group, accLabel);
+				lv_group_focus_obj(accLabel);
+			}
+			lv_scr_load(screen);
+			return;
+		}
+
+		screen = lv_obj_create(nullptr);
+		timer = lv_timer_create(imu_view_timer_cb, 20, this);
+		accLabel = lv_label_create(screen);
+		lv_obj_set_style_bg_color(screen, lv_color_black(), LV_PART_MAIN);
+		lv_obj_set_style_bg_opa(screen, LV_OPA_COVER, LV_PART_MAIN);
+
+		lv_obj_center(accLabel);
+		lv_obj_set_style_text_color(accLabel, lv_color_make(120, 255, 140), LV_PART_MAIN | LV_STATE_DEFAULT);
+		lv_label_set_text_static(accLabel, "");
+
+		lv_obj_add_flag(accLabel, LV_OBJ_FLAG_CLICKABLE);
+		lv_obj_add_event_cb(accLabel, imu_view_exit_cb, LV_EVENT_CLICKED, this);
+
+		if (main_navigation_group != nullptr && accLabel != nullptr)
+		{
+			lv_group_remove_all_objs(main_navigation_group);
+			lv_group_add_obj(main_navigation_group, accLabel);
+			lv_group_focus_obj(accLabel);
+		}
+
+		displaySample.store(true, std::memory_order_release);
+		lv_scr_load(screen);
+	}
+};
+s_imu_screen_t imuScreen;
 
 TaskHandle_t xGuiTaskHandle = NULL;
 
-
 volatile AppScreenMode g_screen_mode = AppScreenMode::LVGL_UI;
-
 
 void init_lvgl_system();
 void register_hardware_buttons();
-void enable_itm_printf();
 
 // LVGL callbacks
 void my_display_flush_cb(lv_disp_drv_t * disp_drv, const lv_area_t * area, lv_color_t * color_p);
@@ -78,6 +232,7 @@ static void back_to_grid_cb(lv_event_t * e);
 void create_retro_phone_menu();
 void create_retro_grid_menu();
 void create_omni_status_screen();
+static void create_imu_screen(void);
 
 bool first = true;
 
@@ -94,12 +249,15 @@ void gui_task(void *arguments)
     init_lvgl_system();
 
 	register_hardware_buttons();
-	create_retro_grid_menu();
+
+	FrontScreen.load_screen();
 
 	lv_tick_inc(10);
 	lv_timer_handler();
 
 	TickType_t last_tick = xTaskGetTickCount();
+
+	guiPrintSampleQ = xQueueCreate(2, sizeof(float) * 6);
 
     // Keep the task alive or let it process background UI updates
     while(1)
@@ -193,6 +351,7 @@ void my_keypad_read_cb(lv_indev_drv_t * indev_drv, lv_indev_data_t * data)
     else
     {
         data->state = LV_INDEV_STATE_RELEASED;
+        last_key    = 0;
     }
 
     data->key = last_key;
@@ -225,7 +384,7 @@ static void grid_focus_cb(lv_event_t * e)
 
     if (index < GRID_ITEM_COUNT)
     {
-        lv_label_set_text(menu_title_label, menu_names[index]);
+        lv_label_set_text(menu_title_label, Items[index].name);
     }
 }
 
@@ -236,6 +395,19 @@ static void charge_btn_clicked_cb(lv_event_t * e)
     g_screen_mode = AppScreenMode::OMNITRIX_CHARGE_MODE;
 }
 
+static void back_btn_clicked_cb(lv_event_t * e)
+{
+	(void)e;
+
+	FrontScreen.load_screen();
+}
+
+static void imu_data_clicked_cb(lv_event_t * e)
+{
+	// Call the create
+	create_imu_screen();
+}
+
 static void back_to_grid_cb(lv_event_t * e)
 {
     (void)e;
@@ -244,6 +416,16 @@ static void back_to_grid_cb(lv_event_t * e)
         lv_scr_load(grid_screen);
     }
 }
+
+static void front_activity_cb(lv_event_t * e)
+{
+    (void)e;
+    if (lv_scr_act() != FrontScreen.screen) {
+        return;
+    }
+    create_retro_grid_menu();
+}
+
 
 void create_retro_phone_menu()
 {
@@ -283,8 +465,7 @@ void create_retro_grid_menu()
 {
     if (grid_screen != nullptr)
     {
-        lv_scr_load(grid_screen);
-        return;
+    	lv_obj_del(grid_screen);
     }
 
     grid_screen = lv_obj_create(nullptr);
@@ -324,7 +505,7 @@ void create_retro_grid_menu()
         lv_obj_set_style_outline_width(icon_btn, 0, LV_PART_MAIN | LV_STATE_FOCUSED);
 
         lv_obj_t * label = lv_label_create(icon_btn);
-        lv_label_set_text(label, icon_symbols[i]);
+        lv_label_set_text(label, Items[i].icon);
         lv_obj_center(label);
 
         // Contrast: bright text on dark green default, dark text on bright green focus
@@ -332,10 +513,21 @@ void create_retro_grid_menu()
         lv_obj_set_style_text_color(label, lv_color_make(0, 25, 0), LV_PART_MAIN | LV_STATE_FOCUSED);
 
         lv_obj_add_event_cb(icon_btn, grid_focus_cb, LV_EVENT_FOCUSED, nullptr);
-        if (i == 1)
+
+        if(Items[i].on_click != nullptr)
         {
-            lv_obj_add_event_cb(icon_btn, charge_btn_clicked_cb, LV_EVENT_CLICKED, nullptr);
+        	lv_obj_add_event_cb(icon_btn, Items[i].on_click, LV_EVENT_CLICKED, nullptr);
         }
+
+        if (main_navigation_group != nullptr)
+        {
+            lv_group_add_obj(main_navigation_group, icon_btn);
+        }
+    }
+
+    if (main_navigation_group != nullptr && lv_obj_get_child_cnt(grid_container) > 0)
+    {
+        lv_group_focus_obj(lv_obj_get_child(grid_container, 0));
     }
 
     lv_scr_load(grid_screen);
@@ -378,6 +570,82 @@ void create_omni_status_screen()
 
     lv_group_focus_obj(back_btn);
     lv_scr_load(omni_status_screen);
+}
+
+static void create_imu_screen(void)
+{
+	imuScreen.load_screen();
+}
+
+static void imu_view_exit_cb(lv_event_t * e)
+{
+	displaySample.store(false, std::memory_order_release);
+	lv_timer_pause(imuScreen.timer);
+	create_retro_grid_menu();
+}
+
+static void imu_view_timer_cb(lv_timer_t *timer)
+{
+    auto *ctx = static_cast<s_imu_screen_t *>(timer->user_data);
+    if (ctx == nullptr || ctx->accLabel == nullptr) {
+        return;
+    }
+
+    if(guiPrintSampleQ == nullptr)
+    {
+    	lv_label_set_text_static(ctx->accLabel, "Q NOT INIT");
+		return;
+    }
+
+    float sample[6] = {0};
+    bool got_sample = false;
+
+    if (guiPrintSampleQ != nullptr) {
+        while (xQueueReceive(guiPrintSampleQ, sample, 0) == pdTRUE) {
+            got_sample = true;
+        }
+    }
+
+    if (!got_sample && (HAL_GetTick() - ctx->Tick) > 50) {
+        lv_label_set_text_static(ctx->accLabel, "NO DATA SAMPLED");
+        return;
+    }
+
+    ctx->Tick = HAL_GetTick();
+
+    for (int i = 0; i < 3; ++i) {
+        ctx->acc[i]  = sample[i];
+        ctx->gyro[i] = sample[i + 3];
+    }
+
+    static char imu_buf[96];
+    snprintf(imu_buf, sizeof(imu_buf),
+             "A: %.2f %.2f %.2f\nG: %.1f %.1f %.1f",
+             ctx->acc[0], ctx->acc[1], ctx->acc[2],
+             ctx->gyro[0], ctx->gyro[1], ctx->gyro[2]);
+    lv_label_set_text_static(ctx->accLabel, imu_buf);
+}
+
+
+void frontScreen::load_screen()
+{
+    if (this->screen == nullptr)
+    {
+    	screen = lv_obj_create(nullptr);
+    	add_circular_green_edge_glow();
+        create_digital_clock();
+        lv_obj_add_flag(ctx.label, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(ctx.label, front_activity_cb, LV_EVENT_CLICKED, this);
+    }
+
+    if (main_navigation_group != nullptr && ctx.label != nullptr)
+    {
+        lv_group_remove_all_objs(main_navigation_group);
+        lv_group_add_obj(main_navigation_group, ctx.label);
+        lv_group_focus_obj(ctx.label);
+    }
+
+    lv_scr_load(this->screen);
 }
 
 void exit_omnitrix_to_lvgl(States &current_state)

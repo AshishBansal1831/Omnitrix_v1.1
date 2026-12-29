@@ -22,7 +22,9 @@ imu::mpu6500 imu_sensor(hi2c1, imu::ACC_RANGE::RANGE_2G);
 
 std::atomic<imu_sampling_modes> printSamples;
 QueueHandle_t cliPrintSampleQ;
-QueueHandle_t guiPrintSampleQ; // 20Hz. Average
+
+std::atomic<bool> displaySample;
+QueueHandle_t guiPrintSampleQ = nullptr; // 10Hz. Instaneous
 
 TaskHandle_t xImuTaskHandle = NULL;
 
@@ -52,16 +54,19 @@ void imu_task(void *pvParameters)
     GPIO_InitStruct.Pull = GPIO_PULLDOWN;
     HAL_GPIO_Init(IMU_DRDY_EXTI_GPIO_Port, &GPIO_InitStruct);
 
-    HAL_NVIC_SetPriority(EXTI4_IRQn, 6, 0);
+    HAL_NVIC_SetPriority(EXTI4_IRQn, 7, 0);
     HAL_NVIC_EnableIRQ(EXTI4_IRQn);
 
     std::array<float, imu::NO_OF_AXIS> acc_out;
     std::array<float, imu::NO_OF_AXIS> gyro_out;
+
     BaseType_t xResult;
 	uint32_t ulNotificationValue;
 	uint32_t Tick = HAL_GetTick();
+	uint32_t DisplayTick  = HAL_GetTick();
 
-	constexpr uint32_t guiTaskSending = 1000/20; // 20Hz
+	constexpr uint32_t cliTaskSending = 1000/20; // 20Hz
+	constexpr uint32_t guiTaskSending = 1000/40;
 
     for (;;)
     {
@@ -104,7 +109,7 @@ void imu_task(void *pvParameters)
 				break;
 
             case imu_sampling_modes::sample_avg_20Hz :
-            	if((HAL_GetTick() - Tick) >= guiTaskSending)
+            	if((HAL_GetTick() - Tick) >= cliTaskSending)
             	{
             		Tick = HAL_GetTick();
             		xQueueSend(cliPrintSampleQ, AvgQueueData, pdMS_TO_TICKS(5));
@@ -114,6 +119,15 @@ void imu_task(void *pvParameters)
             case imu_sampling_modes::none :
             	// nothing to be done for now
             	break;
+            }
+
+            if(displaySample.load(std::memory_order_acquire) && guiPrintSampleQ != nullptr)
+            {
+            	if((HAL_GetTick() - DisplayTick) >= guiTaskSending)
+            	{
+            		DisplayTick = HAL_GetTick();
+					xQueueSend(guiPrintSampleQ, Item, pdMS_TO_TICKS(5));
+            	}
             }
         }
         else
