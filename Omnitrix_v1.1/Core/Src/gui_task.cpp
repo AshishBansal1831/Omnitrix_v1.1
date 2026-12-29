@@ -183,6 +183,7 @@ struct s_imu_screen_t
 				lv_group_add_obj(main_navigation_group, accLabel);
 				lv_group_focus_obj(accLabel);
 			}
+			displaySample.store(true, std::memory_order_release);
 			lv_scr_load(screen);
 			return;
 		}

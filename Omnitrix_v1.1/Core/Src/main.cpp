@@ -169,9 +169,9 @@ int main(void)
 	xTaskCreate(gui_task, "Display Task", 2048, NULL,
 			tskIDLE_PRIORITY + 3, NULL);
 
-	xTaskCreate(imu_task, "IMU Task", 700, NULL, tskIDLE_PRIORITY + 2, NULL);
+	xTaskCreate(imu_task, "IMU Task", 700, NULL, tskIDLE_PRIORITY + 4, NULL);
 
-	xTaskCreate(algo_task, "ALGO Task", 512, NULL, tskIDLE_PRIORITY + 2, NULL);
+	xTaskCreate(algo_task, "ALGO Task", 512, NULL, tskIDLE_PRIORITY + 4, NULL);
 	// 5. Start trace recording right before launching the scheduler
 //    SEGGER_SYSVIEW_Start();
 
